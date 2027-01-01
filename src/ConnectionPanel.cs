@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using TMPro;
 using UnityEngine;
@@ -25,7 +26,10 @@ public class ConnectionPanel : MonoBehaviour
     private GameObject root;
     private TMP_InputField host, port, slot, password;
     private TextMeshProUGUI status;
-    private Button connect;
+    private Button connect, close;
+    private Selectable[] tabOrder;
+    private GameObject lastSelected;
+    private bool submitted;
     private bool autoShown;
 
     private bool Visible => root != null && root.activeSelf;
@@ -43,6 +47,64 @@ public class ConnectionPanel : MonoBehaviour
 
         autoShown = true;
         if (!ApState.Connected) Show();
+    }
+
+    private void LateUpdate()
+    {
+        if (!Visible) return;
+
+        Cursor.visible = true;
+        Cursor.lockState = CursorLockMode.None;
+
+        MoveWithKeyboard();
+        lastSelected = Selected();
+
+        if (!submitted) return;
+        submitted = false;
+        Connect();
+        if (Visible) Refocus();
+    }
+
+    private void MoveWithKeyboard()
+    {
+        var selected = Selected();
+        if (selected == null || selected != lastSelected) return;
+
+        var index = Array.FindIndex(tabOrder, item => item.gameObject == selected);
+        if (index < 0) return;
+
+        if (Input.GetKeyDown(KeyCode.Tab))
+        {
+            var step = 1;
+            if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) step = -1;
+            tabOrder[(index + step + tabOrder.Length) % tabOrder.Length].Select();
+            return;
+        }
+
+        if (!(tabOrder[index] is TMP_InputField))
+        {
+            if (!Input.GetKeyDown(KeyCode.Return) && !Input.GetKeyDown(KeyCode.KeypadEnter)) return;
+            if (selected == close.gameObject) Hide();
+            else submitted = true;
+            return;
+        }
+
+        if (Input.GetKeyDown(KeyCode.DownArrow)) tabOrder[index + 1].Select();
+        else if (Input.GetKeyDown(KeyCode.UpArrow) && index > 0) tabOrder[index - 1].Select();
+    }
+
+    private void Refocus()
+    {
+        var selected = Selected();
+        if (selected == null) return;
+        var field = selected.GetComponent<TMP_InputField>();
+        if (field != null) field.ActivateInputField();
+    }
+
+    private static GameObject Selected()
+    {
+        if (EventSystem.current == null) return null;
+        return EventSystem.current.currentSelectedGameObject;
     }
 
     private void Toggle()
@@ -65,7 +127,15 @@ public class ConnectionPanel : MonoBehaviour
               + $"{ApState.Settings.GoalForms} form(s)"
             : "", isError: false);
 
+        Plugin.Logger.LogInfo(
+            $"[ui] panel opened: cursor visible={Cursor.visible}, lock={Cursor.lockState}, "
+            + $"controller={Commander.currentController}, "
+            + $"gamepads=[{string.Join(", ", Input.GetJoystickNames())}]");
+
+        submitted = false;
         root.SetActive(true);
+
+        Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
 
         // Selected explicitly so a gamepad or the keyboard can reach the fields at all;
         // uGUI navigates from whatever the EventSystem has, and that is the game's menu.
@@ -82,7 +152,9 @@ public class ConnectionPanel : MonoBehaviour
 
     private void Hide()
     {
-        if (root != null) root.SetActive(false);
+        if (!Visible) return;
+        root.SetActive(false);
+        if (GameManager.instance != null) GameManager.instance.SetCursor();
 
         if (EventSystem.current == null) return;
         EventSystem.current.SetSelectedGameObject(
@@ -144,19 +216,21 @@ public class ConnectionPanel : MonoBehaviour
         password = Field(window, font, "Password", ref y);
 
         y -= 6f;
-        connect = Action(window, font, "Connect", new Vector2(-Width * 0.22f, y), Connect);
-        Action(window, font, "Close", new Vector2(Width * 0.22f, y), Hide);
+        connect = Action(window, font, "Connect", new Vector2(-Width * 0.22f, y),
+                         () => submitted = true);
+        close = Action(window, font, "Close", new Vector2(Width * 0.22f, y), Hide);
         y -= RowHeight;
 
         status = Label(window, font, "", y, 22f, TextAlignmentOptions.Center);
         y -= RowHeight * 0.8f;
 
-        var hint = Label(window, font, $"Press {Plugin.ConnectionUIKey.Value} to toggle",
+        var hint = Label(window, font, $"Enter to connect, {Plugin.ConnectionUIKey.Value} to toggle",
                          y, 20f, TextAlignmentOptions.Center);
         hint.color = new Color(1f, 1f, 1f, 0.5f);
 
-        // Chained so the keyboard walks the fields in reading order and reaches the button.
-        Chain(host, port, slot, password);
+        tabOrder = new Selectable[] { host, port, slot, password, connect, close };
+        Navigate(connect, up: password, right: close);
+        Navigate(close, up: password, left: connect);
         root.SetActive(false);
     }
 
@@ -205,6 +279,8 @@ public class ConnectionPanel : MonoBehaviour
         field.caretColor = Color.white;
         field.selectionColor = new Color(1f, 1f, 1f, 0.3f);
         field.targetGraphic = background;
+        field.navigation = new Navigation { mode = Navigation.Mode.None };
+        field.onSubmit.AddListener(_ => submitted = true);
 
         y -= RowHeight;
         return field;
@@ -220,13 +296,17 @@ public class ConnectionPanel : MonoBehaviour
         box.sizeDelta = new Vector2(Width * 0.36f, RowHeight - 10f);
 
         var background = box.gameObject.AddComponent<Image>();
-        background.color = new Color(0.72f, 0.16f, 0.34f, 1f);
 
         var label = Label(box, font, caption, 0f, 26f, TextAlignmentOptions.Center);
         Stretch((RectTransform)label.transform);
 
         var button = box.gameObject.AddComponent<Button>();
         button.targetGraphic = background;
+        var colors = button.colors;
+        colors.normalColor = new Color(0.72f, 0.16f, 0.34f, 1f);
+        colors.highlightedColor = colors.selectedColor = new Color(0.95f, 0.38f, 0.58f, 1f);
+        colors.pressedColor = new Color(0.55f, 0.10f, 0.25f, 1f);
+        button.colors = colors;
         button.onClick.AddListener(onClick);
         return button;
     }
@@ -251,16 +331,16 @@ public class ConnectionPanel : MonoBehaviour
         return text;
     }
 
-    private static void Chain(params TMP_InputField[] fields)
+    private static void Navigate(Selectable item, Selectable up = null, Selectable left = null,
+                                 Selectable right = null)
     {
-        for (var i = 0; i < fields.Length; i++)
+        item.navigation = new Navigation
         {
-            var navigation = fields[i].navigation;
-            navigation.mode = Navigation.Mode.Explicit;
-            if (i > 0) navigation.selectOnUp = fields[i - 1];
-            if (i < fields.Length - 1) navigation.selectOnDown = fields[i + 1];
-            fields[i].navigation = navigation;
-        }
+            mode = Navigation.Mode.Explicit,
+            selectOnUp = up,
+            selectOnLeft = left,
+            selectOnRight = right,
+        };
     }
 
     private static RectTransform Rect(string name, Transform parent)
