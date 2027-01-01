@@ -28,20 +28,13 @@ Locations are:
   over 5 stages on Normal, 6 on Hard and 7 on Nightmare. Turn off Potion Slot Locations
   for one check per screen instead, and 18 in all.
 - **Bosses** — clearing a difficulty's boss. Nightmare splits this six ways, one per
-  witch form; Normal and Hard just want it dead in any form, because their shorter runs
-  rarely offer enough of one potion type to transform at all. 8 checks.
+  witch form; Normal and Hard count in any form. 8 checks.
 - **Shop** — buying a shelf in the witch's shop. Shop Locations of them, 20 by
   default.
 
 A default seed is 82 locations: 54 potions, 8 boss clears and 20 shelves.
 
-Collecting Nightmare's six boss forms already takes six runs of it, and six visits to a
-stage more than cover its three potion slots — so on the difficulty that matters most,
-the slots cost you very little beyond what the forms already ask.
-
-Clearing a stage is not a check in itself. The potion screen it leads to is, so a
-cleared stage already pays out once — counting the clear as well would have doubled
-every run.
+Clearing a stage is not a check in itself; the potion screen it leads to is.
 
 Items are the 17 shop upgrades, each named after the thing itself — a copy of
 Witch's Hat raises its level, and it has five. Witch's Bag and Phantasm Mirror have a
@@ -64,5 +57,5 @@ it.
 
 ## Notes
 
-Your upgrade levels, coins and lifetime stats are kept per room. Connecting neither
-reads nor writes your normal save.
+Your upgrade levels, coins and lifetime stats are kept per room, separate from your
+normal save.

@@ -56,6 +56,4 @@ connects on launch without the panel.
 The Upgrades shop still opens and still shows your levels, but nothing in it can be
 bought — the levels shown are the ones the multiworld has sent you.
 
-Your progress lives with the room, not with your normal save file. Disconnecting and
-reconnecting to the same room picks up exactly where you left off; playing
-unconnected leaves your ordinary save untouched, though the shop stays closed.
+Your progress is kept per room, separate from your normal save.
